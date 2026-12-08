@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CRES Artist Portal</title>
+<meta name="claude:search" content="A sample client-facing artist portal for an event company, in a subtle dark theme. Clients browse emcees, singers, stand-up comedians and dance acts with photos, bios and an indicative fee range, open full profiles, shortlist artists and send an enquiry without leaving the page. Resembles a talent roster or booking catalogue.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, premium, quiet confidence — a booking catalogue, not a fan page
+   IDEA: a comedy club after soundcheck: dark room, one warm spotlight on each performer
+   PICTURE: the roster itself — large portrait cards lit by a soft spotlight glow
+   COLOUR+TYPE: charcoal ground, warm off-white ink, one soft coral accent; Sora titles, Inter body
+   LAYOUT: slim header, intro + filters, card grid, sticky shortlist bar, enquiry sheet */
+:root{color-scheme:dark;--bg:#141518;--panel:#1c1d21;--panel2:#232429;--line:#2e3036;--ink:#ecebe7;--mute:#a4a3a0;--acc:#e8836b;--acc2:#f3b4a3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;margin:0;line-height:1.1;text-wrap:balance}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:rgba(20,21,24,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-family:Sora;font-weight:700;font-size:18px}
+.dot{width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--acc2),var(--acc) 55%,#8c3f2e);box-shadow:0 0 18px rgba(232,131,107,.45)}
+.for{font-size:14px;color:var(--mute)}.for b{color:var(--ink);font-weight:600}
+</style>
+<header class="top"><div class="wrap">
+  <div class="brand"><span class="dot" aria-hidden="true"></span>Creative Rays · Artist Portal</div>
+  <? if (clientName) { ?><div class="for">Prepared for <b><?= clientName ?></b></div><? } ?>
+</div></header>
+
+<style>
+.intro{padding:clamp(28px,5vw,56px) 0 18px}
+.intro h1{font-size:clamp(32px,5vw,48px);font-weight:700;max-width:16ch}
+.hero{position:relative;border:1px solid var(--line);border-radius:22px;padding:clamp(22px,4vw,40px);background:radial-gradient(120% 140% at 100% 0%,rgba(232,131,107,.16),transparent 55%),var(--panel);overflow:hidden;transition:opacity .25s}
+.hero.fade{opacity:0}
+.hero h1{max-width:20ch}
+.eyebrow{display:inline-block;font-size:13px;color:var(--acc2);border:1px solid rgba(232,131,107,.4);border-radius:999px;padding:3px 10px;margin-bottom:14px}
+.pts{display:flex;flex-wrap:wrap;gap:8px 18px;list-style:none;padding:0;margin:18px 0 0;font-size:14px;color:#cfceca}
+.pts li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-right:8px;vertical-align:middle}
+.intro p{color:var(--mute);max-width:60ch;margin:14px 0 0}
+.demo{display:inline-block;margin-top:14px;font-size:13px;color:var(--mute);border:1px dashed var(--line);border-radius:8px;padding:4px 10px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:24px 0 8px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:9px 16px;min-height:44px;cursor:pointer;font-size:15px;color:var(--mute)}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.tab:disabled{opacity:.45;cursor:not-allowed}
+.search{flex:1 1 220px;display:flex}
+.search input{width:100%;min-height:44px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:16px}
+.search input::placeholder{color:#76757a}
+.count{font-size:14px;color:var(--mute);margin:6px 0 18px}
+</style>
+<? if (blocked) { ?><main class="wrap"><section class="intro"><div class="hero"><h1>This link is not active</h1><p>Please contact the Creative Rays team for a fresh link to the artist portal.</p></div></section></main>
+<? } else { ?>
+<main class="wrap">
+<section class="intro">
+  <div class="hero" id="hero">
+    <span class="eyebrow" id="hEy">All categories</span>
+    <h1 id="hT">Handpicked artists for your next event</h1>
+    <p id="hP">Browse emcees, singers, comedians and live acts. Open a profile, enquire about one artist, or build a shortlist and send it in one go. Our team confirms availability and the final quote.</p>
+    <ul class="pts" id="hL"></ul>
+  </div>
+  <div class="bar">
+    <div class="tabs" role="group" aria-label="Category" id="tabs"></div>
+    <label class="search"><input id="q" type="search" placeholder="Search by name or style" aria-label="Search artists"></label>
+  </div>
+  <div class="count" id="count"></div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:20px;padding-bottom:140px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;transition:transform .25s,border-color .25s}
+.card:hover{transform:translateY(-3px);border-color:#44464d}
+.ph{position:relative;aspect-ratio:1/1;background:#0d0d0f}
+.ph img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block;filter:saturate(.95)}
+.ph{cursor:pointer}
+.meta{font-size:13px;color:var(--mute);margin-top:-6px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
+.row2 button{min-height:46px;border-radius:12px;font-weight:600;cursor:pointer}
+.vp{background:transparent;border:1px solid var(--line)}
+.vp:hover{border-color:#55575e}
+.eq{background:var(--acc);border:0;color:#1a1310}
+.fav{position:absolute;right:12px;top:12px;z-index:1;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(20,21,24,.7);display:grid;place-items:center;cursor:pointer}
+.fav svg{width:20px;height:20px}
+.fav[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a1310}
+.ph::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 0%,transparent 45%,rgba(20,21,24,.15) 65%,rgba(28,29,33,.95) 100%)}
+.tag{position:absolute;left:14px;top:14px;z-index:1;font-size:13px;background:rgba(20,21,24,.7);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.body{padding:4px 18px 18px;display:flex;flex-direction:column;gap:12px;flex:1}
+.card h3{font-size:22px;font-weight:600;margin-top:-26px;position:relative}
+.bio{color:var(--mute);font-size:15px;margin:0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.bio.open{display:block}
+.more{background:none;border:0;padding:0;color:var(--acc2);cursor:pointer;font-size:14px;align-self:flex-start;min-height:28px}
+.fee{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.fee small{color:var(--mute);font-size:13px}
+.fee strong{font-family:Sora;font-size:19px;white-space:nowrap}
+.links{display:flex;gap:8px;flex-wrap:wrap}
+.lk{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:7px 11px;min-height:40px;background:var(--panel2)}
+.lk:hover{border-color:var(--acc)}
+.lk svg{width:16px;height:16px}
+.add{margin-top:auto;min-height:46px;border-radius:12px;border:1px solid var(--acc);background:transparent;color:var(--acc2);font-weight:600;cursor:pointer}
+.add[aria-pressed=true]{background:var(--acc);color:#1a1310;border-color:var(--acc)}
+.empty{grid-column:1/-1;color:var(--mute);padding:40px 0;text-align:center}
+</style>
+<style>
+.load{grid-column:1/-1;display:flex;align-items:center;gap:12px;color:var(--mute);padding:40px 0;justify-content:center}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.ph img[src=""]{opacity:0}
+.ph .ini{position:absolute;inset:0;display:grid;place-items:center;font:600 46px Sora,sans-serif;color:#3a3c43}
+.vc{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.vc svg{width:15px;height:15px}
+</style>
+<section class="grid" id="grid" aria-live="polite"><div class="load"><span class="spin"></span>Loading artists…</div></section>
+</main>
+
+<style>
+.sl{position:fixed;left:50%;bottom:18px;transform:translate(-50%,140%);z-index:6;width:min(640px,calc(100% - 24px));background:var(--ink);color:var(--bg);border-radius:16px;padding:10px 10px 10px 18px;display:flex;align-items:center;gap:12px;justify-content:space-between;box-shadow:0 18px 50px rgba(0,0,0,.5);transition:transform .35s}
+.sl.on{transform:translate(-50%,0)}
+.sl p{margin:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sl button{flex:none;min-height:44px;border:0;border-radius:11px;background:var(--acc);color:#1a1310;font-weight:600;padding:0 16px;cursor:pointer}
+</style>
+<div class="sl" id="sl" role="region" aria-label="Shortlist"><p id="slText"></p><button id="send">Send enquiry</button></div>
+
+<style>
+.ov{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;padding:12px}
+.ov.on{display:flex}
+@media(min-width:700px){.ov{align-items:center}}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:20px;width:min(560px,100%);max-height:calc(100vh - 24px);overflow:auto;padding:24px}
+.sheet h2{font-size:24px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 18px}
+.chip{font-size:14px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute)}
+.f .w{grid-column:1/-1}
+.f input,.f textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;min-height:44px}
+@media(max-width:520px){.f{grid-template-columns:1fr}}
+.dur{display:flex;gap:6px}
+.seg{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--mute);cursor:pointer}
+.seg[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.days{font-size:14px;color:var(--acc2)}
+.f [hidden]{display:none}
+.act{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.act button{min-height:44px;border-radius:11px;padding:0 18px;cursor:pointer;font-weight:600}
+.ghost{background:transparent;border:1px solid var(--line)}
+.pri{background:var(--acc);border:0;color:#1a1310}
+.pf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:22px}
+@media(max-width:640px){.pf{grid-template-columns:1fr}}
+.pf img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 20%;border-radius:14px;display:block}
+.pf h2{font-size:28px;margin-top:6px}
+.pf .bio2{color:#cfceca;margin:12px 0}
+.vids{grid-column:1/-1;margin-top:6px}
+.player{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000}
+.player.short{aspect-ratio:9/16;max-width:340px;margin:0 auto}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.vlist{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.vbtn{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);padding:0 14px;cursor:pointer;font-size:14px}
+.vbtn[aria-pressed=true]{border-color:var(--acc);color:var(--acc2)}
+.wide{width:min(860px,100%)}
+.ok{text-align:center;padding:20px 0}
+.ok p{color:var(--mute)}
+.foot{border-top:1px solid var(--line);color:var(--mute);font-size:13px;padding:22px 0 110px}
+</style>
+<div class="ov" id="pov" role="dialog" aria-modal="true" aria-label="Artist profile">
+  <div class="sheet wide" id="pbody"></div>
+</div>
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="eqT">
+  <div class="sheet" id="sheet">
+    <form id="form">
+      <h2 id="eqT">Enquire now</h2>
+      <div class="chips" id="chips"></div>
+      <div class="f">
+        <label>Your name<input name="n" required autocomplete="name"></label>
+        <label>Company<input name="c" required autocomplete="organization"></label>
+        <label>Email<input name="e" type="email" required autocomplete="email"></label>
+        <label>Phone<input name="p" type="tel" autocomplete="tel"></label>
+        <div class="w dur" role="group" aria-label="Event length"><button type="button" class="seg" data-m="1" aria-pressed="true">Single day</button><button type="button" class="seg" data-m="2" aria-pressed="false">Multi-day</button></div>
+        <label id="dS">Event date<input name="d" type="date" id="d1"></label>
+        <label id="dE" hidden>End date<input name="d2" type="date" id="d2"></label>
+        <div class="w days" id="days" hidden></div>
+        <label>Event city<input name="ct"></label>
+        <label>Event type<input name="ty" placeholder="Awards night, offsite, launch…"></label>
+        <label class="w">Anything we should know?<textarea name="m" rows="3" placeholder="Audience size, event type, language preference"></textarea></label>
+      </div>
+      <div class="act"><button type="button" class="ghost" id="close">Cancel</button><button class="pri" type="submit">Send to CRES</button></div>
+    </form>
+    <div class="ok" id="ok" hidden>
+      <h2>Thank you!</h2>
+      <p id="okP">Your enquiry has reached the Creative Rays team. We will get in touch shortly to confirm availability and the final quote.</p>
+      <div class="act" style="justify-content:center"><button class="ghost" id="done">Close</button></div>
+    </div>
+  </div>
+</div>
+
+<footer class="wrap foot">Fees shown are indicative ranges per show; "Fee on request" means our team will share a quote for your dates. Final quote depends on date, city, duration and availability. All bookings are handled by the Creative Rays team. Photos and profiles are shared for this proposal only.</footer>
+
+<script>
+{
+const CODE=<?!= JSON.stringify(clientCode) ?>;
+let A=[];
+const SUM={
+ 'All':['All categories','Handpicked artists for your next event','Browse emcees, singers, comedians and live acts. Open a profile, watch performances, enquire about one artist or build a shortlist and send it in one go. Our team confirms availability and the final quote.',['One point of contact for every booking','Watch performances right here','Final quote confirmed by our team']],
+ 'Emcees':['Emcees & Hosts','The voice that holds your event together','From awards nights and conferences to product launches and family days, a good host keeps the energy up and the run of show on time. Our emcees script to your brief and handle live audiences of every size.',['Award nights, conferences, launches','Corporate and social events','Scripted to your agenda']],
+ 'Singers & Bands':['Singers & Bands','Live music, from playback stars to party bands','Bollywood playback singers, pop acts and live bands for gala dinners, celebrations and brand events. Choose a headline performer or a band that keeps the floor full all night.',['Headline concerts and gala nights','Live bands for parties and celebrations','Solo singers and full bands']],
+ 'Stand-up':['Stand-up Comedy','Comedians who read the room','Corporate-friendly stand-up for offsites, annual days and client evenings. Pick a known name for a headline set, or a host-comic who can run the evening between segments.',['Sets for corporate audiences','Headline names and host-comics','Hindi and English acts']],
+ 'Dance Acts':['Dance Acts','Choreographed performances that open the show','Dance crews and troupes for openings, theme nights and stage finales, with custom choreography on request.',['Opening acts and finales','Custom choreography for brand themes','Solo, duo and large-crew formats']],
+ 'Speakers':['Speakers','Voices that inspire your teams','Motivational and keynote speakers for leadership summits, sales meets and conferences.',['Keynotes and fireside chats','Leadership and sales meets','Talks tailored to your theme']],
+ 'Speciality Acts':['Speciality Acts','Something your guests have not seen before','Magicians, mentalists and other speciality performers for walk-arounds and stage slots.',['Stage and walk-around formats','Family and corporate audiences','Custom acts on request']]
+};
+const ORDER=['Emcees','Singers & Bands','Stand-up','Dance Acts','Speakers','Speciality Acts'];
+const heart='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
+const play='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>v>=100000?'₹'+(+(v/100000).toFixed(1))+'L':'₹'+Math.round(v/1000)+'k';
+const fee=a=>a.lo!=null?money(a.lo)+' – '+money(a.hi):'Fee on request';
+const byId=id=>A.find(a=>a.id===id);
+const TH={};
+let CATS=['All'],cat='All',picked=new Set(),eqList=[];
+const save=()=>{try{localStorage.setItem('cres_sl',JSON.stringify([...picked]))}catch(e){}};
+const grid=document.getElementById('grid'),q=document.getElementById('q'),tabs=document.getElementById('tabs'),hero=document.getElementById('hero');
+const meta=a=>[a.sub,a.city,a.lang].filter(Boolean).join(' · ');
+const run=(fn,...args)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](...args));
+
+function drawHero(){const s=SUM[cat]||SUM.All;const put=()=>{document.getElementById('hEy').textContent=s[0]+(cat==='All'?'':' · '+A.filter(a=>a.cat===cat).length+' artists');document.getElementById('hT').textContent=s[1];document.getElementById('hP').textContent=s[2];document.getElementById('hL').innerHTML=s[3].map(x=>`<li>${esc(x)}</li>`).join('');hero.classList.remove('fade')};hero.classList.add('fade');setTimeout(put,180)}
+function drawTabs(){tabs.innerHTML=CATS.map(c=>`<button class="tab" data-c="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}${c==='All'?'':' · '+A.filter(a=>a.cat===c).length}</button>`).join('')}
+tabs.addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;cat=b.dataset.c;drawTabs();drawHero();render()});
+
+function card(a){const on=picked.has(a.id),src=TH[a.photo]||'';
+  return `<article class="card"><div class="ph" data-p="${a.id}">${src?'':`<span class="ini">${esc(a.name.charAt(0))}</span>`}<img data-ph="${esc(a.photo)}" src="${src}" alt="${esc(a.name)}"><span class="tag">${esc(a.cat)}</span>
+  <button class="fav" data-id="${a.id}" aria-pressed="${on}" aria-label="${on?'Remove from':'Add to'} shortlist" title="Shortlist">${heart}</button></div>
+  <div class="body"><h3>${esc(a.name)}</h3>${meta(a)?`<div class="meta">${esc(meta(a))}</div>`:''}${a.bio?`<p class="bio">${esc(a.bio)}</p>`:''}
+  ${a.videos.length?`<div class="vc">${play}${a.videos.length} performance video${a.videos.length>1?'s':''}</div>`:''}
+  <div class="fee"><small>Indicative fee</small><strong>${fee(a)}</strong></div>
+  <div class="row2"><button class="vp" data-p="${a.id}">View profile</button><button class="eq" data-e="${a.id}">Enquire now</button></div></div></article>`}
+let list=[],shown=0;const PAGE=24;
+function render(){
+  const t=q.value.trim().toLowerCase();
+  list=A.filter(a=>(cat==='All'||a.cat===cat)&&(!t||(a.name+' '+a.sub+' '+a.bio+' '+a.cat+' '+a.city).toLowerCase().includes(t)));
+  document.getElementById('count').textContent=list.length+' of '+A.length+' artists';
+  shown=0;grid.innerHTML='';more();bar();
+}
+function more(){
+  if(!list.length){grid.innerHTML='<p class="empty">No artist matches that search.</p>';return}
+  const next=list.slice(shown,shown+PAGE);shown+=next.length;
+  document.getElementById('moreBtn')?.remove();
+  grid.insertAdjacentHTML('beforeend',next.map(card).join('')+(shown<list.length?`<button class="vp" id="moreBtn" style="grid-column:1/-1;min-height:48px;border-radius:12px;cursor:pointer">Show more artists (${list.length-shown} more)</button>`:''));
+  loadThumbs(next.map(a=>a.photo));
+}
+function loadThumbs(ids){
+  const need=ids.filter(id=>!(id in TH));
+  for(let i=0;i<need.length;i+=12){
+    const part=need.slice(i,i+12);part.forEach(id=>TH[id]='');
+    run('getThumbs',part).then(m=>{Object.entries(m).forEach(([id,u])=>{TH[id]=u;document.querySelectorAll(`img[data-ph="${CSS.escape(id)}"]`).forEach(img=>{if(u){img.src=u;img.previousElementSibling?.classList.contains('ini')&&img.previousElementSibling.remove()}})})}).catch(()=>{});
+  }
+}
+function bar(){
+  const n=picked.size,el=document.getElementById('sl');
+  el.classList.toggle('on',n>0);
+  document.getElementById('slText').textContent=n+' shortlisted · '+[...picked].map(id=>byId(id)?.name).filter(Boolean).join(', ');
+}
+function toggle(id){picked.has(id)?picked.delete(id):picked.add(id);save();
+  document.querySelectorAll(`.fav[data-id="${id}"]`).forEach(b=>b.setAttribute('aria-pressed',String(picked.has(id))));bar()}
+
+const pov=document.getElementById('pov'),pbody=document.getElementById('pbody');
+function embed(v){return v.type==='yt'?`https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1`:`https://drive.google.com/file/d/${v.id}/preview`}
+function playVid(a,i){const v=a.videos[i],p=document.getElementById('player');if(!p)return;
+  p.className='player'+(v.short?' short':'');p.innerHTML=`<iframe src="${embed(v)}" title="${esc(a.name)} performance ${i+1}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>`;
+  document.querySelectorAll('.vbtn').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))}
+function profile(id){const a=byId(id),on=picked.has(id);
+  pbody.innerHTML=`<div class="pf"><img id="pimg" src="${TH[a.photo]||''}" alt="${esc(a.name)}"><div><span class="chip">${esc(a.cat)}</span><h2>${esc(a.name)}</h2>${meta(a)?`<div class="meta" style="margin-top:6px">${esc(meta(a))}</div>`:''}
+  ${a.bio?`<p class="bio2">${esc(a.bio)}</p>`:'<p class="bio2"></p>'}<div class="fee"><small>Indicative fee</small><strong>${fee(a)}</strong></div>
+  <div class="act"><button class="ghost" data-x>Close</button><button class="ghost" data-t="${a.id}">${on?'✓ In shortlist':'Add to shortlist'}</button><button class="pri" data-e="${a.id}">Enquire now</button></div></div>
+  ${a.videos.length?`<div class="vids"><div id="player" class="player"></div>${a.videos.length>1?`<div class="vlist">${a.videos.map((v,i)=>`<button class="vbtn" data-v="${i}" aria-pressed="${i===0}">${play.replace('<svg','<svg width="14" height="14"')} Video ${i+1}</button>`).join('')}</div>`:''}</div>`:''}</div>`;
+  pov.classList.add('on');pov.scrollTop=0;
+  if(a.videos.length)playVid(a,0);
+  pbody.dataset.id=id;
+  run('getPhoto',a.photo).then(u=>{const im=document.getElementById('pimg');if(u&&im&&pbody.dataset.id===id)im.src=u}).catch(()=>{});
+  run('logView',CODE,a.name).catch(()=>{});
+}
+pbody.addEventListener('click',e=>{
+  if(e.target.closest('[data-x]'))close();
+  const t=e.target.closest('[data-t]');if(t){toggle(t.dataset.t);t.textContent=picked.has(t.dataset.t)?'✓ In shortlist':'Add to shortlist'}
+  const v=e.target.closest('[data-v]');if(v)playVid(byId(pbody.dataset.id),+v.dataset.v);
+  const q2=e.target.closest('[data-e]');if(q2){close();enquire([q2.dataset.e])}
+});
+grid.addEventListener('click',e=>{
+  if(e.target.closest('#moreBtn')){more();return}
+  const f=e.target.closest('.fav');if(f){e.stopPropagation();toggle(f.dataset.id);return}
+  const p=e.target.closest('[data-p]');if(p){profile(p.dataset.p);return}
+  const x=e.target.closest('[data-e]');if(x)enquire([x.dataset.e]);
+});
+q.addEventListener('input',render);
+
+const ov=document.getElementById('ov'),form=document.getElementById('form'),ok=document.getElementById('ok');
+function enquire(ids){eqList=ids.filter(byId);if(!eqList.length)return;
+  document.getElementById('eqT').textContent=eqList.length>1?'Send your shortlist':'Enquire about '+byId(eqList[0]).name;
+  document.getElementById('chips').innerHTML=eqList.map(id=>`<span class="chip">${esc(byId(id).name)}</span>`).join('');
+  form.hidden=false;ok.hidden=true;ov.classList.add('on');form.querySelector('input').focus()}
+function close(){ov.classList.remove('on');pov.classList.remove('on');const p=document.getElementById('player');if(p)p.innerHTML=''}
+document.getElementById('send').addEventListener('click',()=>enquire([...picked]));
+document.getElementById('close').addEventListener('click',close);
+document.getElementById('done').addEventListener('click',close);
+[ov,pov].forEach(o=>o.addEventListener('click',e=>{if(e.target===o)close()}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+
+let multi=false;const d1=document.getElementById('d1'),d2=document.getElementById('d2'),daysEl=document.getElementById('days');
+function nDays(){return d1.value&&d2.value?Math.round((new Date(d2.value+'T00:00')-new Date(d1.value+'T00:00'))/864e5)+1:0}
+function setMode(m){multi=m;form.querySelectorAll('.seg').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.m==='2')===m)));
+  document.getElementById('dE').hidden=!m;document.getElementById('dS').firstChild.textContent=m?'Start date':'Event date';d2.required=m;upd()}
+function upd(){if(d1.value)d2.min=d1.value;
+  if(!multi||!d1.value||!d2.value){daysEl.hidden=true;d2.setCustomValidity('');return}
+  const n=nDays();d2.setCustomValidity(n<1?'End date must be on or after the start date':'');daysEl.hidden=n<1;daysEl.textContent=n+'-day event'}
+form.querySelector('.dur').addEventListener('click',e=>{const b=e.target.closest('.seg');if(b)setMode(b.dataset.m==='2')});
+d1.addEventListener('change',upd);d2.addEventListener('change',upd);
+form.addEventListener('submit',e=>{e.preventDefault();
+  const fd=new FormData(form),btn=form.querySelector('.pri');btn.disabled=true;btn.textContent='Sending…';
+  const p={code:CODE,name:fd.get('n'),company:fd.get('c'),email:fd.get('e'),phone:fd.get('p'),start:fd.get('d'),end:multi?fd.get('d2'):'',days:multi?nDays():1,city:fd.get('ct'),type:fd.get('ty'),notes:fd.get('m'),artists:eqList.map(id=>byId(id).name)};
+  run('submitEnquiry',p).then(()=>{form.hidden=true;ok.hidden=false;form.reset();setMode(false);
+    if(eqList.length>1||eqList.every(id=>picked.has(id))){eqList.forEach(id=>picked.delete(id));save();document.querySelectorAll('.fav').forEach(b=>b.setAttribute('aria-pressed',String(picked.has(b.dataset.id))));bar()}})
+  .catch(()=>{alertBox('Could not send right now. Please try again in a moment.')})
+  .finally(()=>{btn.disabled=false;btn.textContent='Send to CRES'});
+});
+function alertBox(msg){let el=document.getElementById('err');if(!el){el=document.createElement('p');el.id='err';el.style.cssText='color:#f3a19a;font-size:14px;margin:10px 0 0';form.appendChild(el)}el.textContent=msg}
+
+drawHero();
+run('getArtists',CODE).then(data=>{
+  A=data||[];
+  try{picked=new Set(JSON.parse(localStorage.getItem('cres_sl')||'[]').filter(byId))}catch(e){}
+  CATS=['All',...ORDER.filter(c=>A.some(a=>a.cat===c))];
+  drawTabs();render();
+}).catch(()=>{grid.innerHTML='<p class="empty">Could not load artists. Please refresh the page.</p>'});
+}
+</script>
+<? } ?>
+</body>
+</html>

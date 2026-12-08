@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Creative Rays · Artist Portal</title>
+<meta name="robots" content="noindex">
+<style>
+  html,body{margin:0;height:100%;background:#141518}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+</style>
+</head>
+<body>
+<!-- Thin wrapper: the portal itself runs as an Apps Script web app (apps-script/).
+     Any ?c=CLIENTCODE on this page is passed through to the web app. -->
+<iframe id="app" title="Creative Rays Artist Portal" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<script>
+  const APP_URL = 'https://script.google.com/macros/s/AKfycbw7EYd6RwDQJ3ViMLr3DVk-_z0Wn5ds08pAu2Xu5Japh-VcGdPflsgQFcz9sIsif1KS/exec';
+  const c = new URLSearchParams(location.search).get('c');
+  document.getElementById('app').src = APP_URL + (c ? '?c=' + encodeURIComponent(c) : '');
+</script>
+</body>
+</html>
