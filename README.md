@@ -7,7 +7,8 @@ Client-facing artist portal for Creative Rays (CRES). Clients browse artists by 
 | File | What it is |
 |---|---|
 | `apps-script/Code.gs` | Backend: reads the base artist sheet, returns only client-safe fields, serves photos, saves enquiries |
-| `apps-script/Index.html` | The portal page (subtle dark theme) |
+| `apps-script/Index.html` | The portal page: layout and styles (subtle dark theme) |
+| `apps-script/App.html` | The portal page logic (plain JavaScript). Sent to the browser encoded so Google's HTML cleaner cannot alter it |
 | `index.html` | GitHub Pages wrapper that opens the web app full-screen and passes `?c=CODE` through |
 
 ## Base sheet columns the portal reads
@@ -31,16 +32,16 @@ Never sent to the browser: `Contant no`, `Manager contact no & name`, `Email`, `
 
 1. In the CRES Client Portal sheet: **Extensions > Apps Script**.
 2. Paste `apps-script/Code.gs`. Check `ARTIST_SHEET_ID`, `PORTAL_SHEET_ID`, `PORTAL_URL`; optionally set `ENQUIRY_EMAIL`.
-3. **+ (Add file) > HTML**, name it `Index` (exactly), paste `apps-script/Index.html`.
+3. **+ (Add file) > HTML**, name it `Index` (exactly), paste `apps-script/Index.html`. Add another HTML file named `App`, paste `apps-script/App.html`.
 4. Run `setupPortalSheet` once and allow the permissions. It creates the tabs above.
 5. **Deploy > New deployment > Web app**: Execute as **Me**, Who has access **Anyone**.
 6. Add a client in the `Clients` tab; the `Portal link` column gives the link to share.
 
 ## GitHub Pages
 
-Settings > Pages > Deploy from branch `main`, folder `/ (root)`. The page at `https://mis0303.github.io/Artist-Client-Portal/?c=CODE` opens the web app full-screen.
+Settings > Pages > Deploy from branch `main`, folder `/ (root)`. The page at `https://creativerays-in.github.io/artists/?c=CODE` opens the web app full-screen.
 
-After editing the sheet, the portal refreshes within 10 minutes (or run `clearCache`). After editing the code, use **Deploy > Manage deployments > Edit > New version** so the same URL updates.
+Run `installTrigger` once: it refreshes the artist list and pre-loads all photos every 30 minutes, so the portal opens fast. After editing the sheet, changes show within 30 minutes (or run `refreshNow`). After editing the code, use **Deploy > Manage deployments > Edit > New version** so the same URL updates.
 
 ## Portal sheet tabs
 

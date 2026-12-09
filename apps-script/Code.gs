@@ -12,7 +12,8 @@
  *
  * Setup:
  *  1. ARTIST_SHEET_ID below = base artist sheet.
- *  2. (Optional) ENQUIRY_EMAIL = where new enquiries should be emailed.
+ *  2. Enquiry emails: put the team's addresses (comma separated) in the portal
+ *     sheet's Settings tab, row "Enquiry emails". ENQUIRY_EMAIL below is optional.
  *  3. Deploy > New deployment > Web app
  *       Execute as: Me   |   Who has access: Anyone
  */
@@ -42,12 +43,22 @@ const CLIENT_TAB = 'Clients';
 
 function doGet(e) {
   const code = (e && e.parameter && e.parameter.c) ? String(e.parameter.c).trim() : '';
-  const client = findClient_(code);
-  const t = HtmlService.createTemplateFromFile('Index');
-  t.clientCode = code;
-  t.clientName = client ? client.name : '';
-  t.blocked = REQUIRE_CLIENT_CODE && !client;
-  return t.evaluate()
+  const client = code ? findClient_(code) : null;
+  const blocked = REQUIRE_CLIENT_CODE && !client;
+  const boot = {
+    code: code,
+    name: client ? client.name : '',
+    blocked: blocked,
+    data: blocked ? [] : artists_()           // artists go inside the page: no second round trip
+  };
+  // Page logic (App.html) and data are sent base64-encoded and decoded in the browser.
+  // Google's HTML cleaner otherwise rewrites HTML snippets inside the JavaScript and breaks it.
+  const raw = function (f) { return HtmlService.createTemplateFromFile(f).getRawContent(); };
+  const b64 = function (s) { return Utilities.base64Encode(s, Utilities.Charset.UTF_8); };
+  const html = raw('Index')
+    .replace('__BOOT64__', function () { return b64(JSON.stringify(boot)); })
+    .replace('__APP64__', function () { return b64(raw('App')); });
+  return HtmlService.createHtmlOutput(html)
     .setTitle('Creative Rays · Artist Portal')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -55,12 +66,46 @@ function doGet(e) {
 
 /* ---------------- Data for the portal ---------------- */
 
+const CACHE_KEY = 'artists_v2';
+const CACHE_SECS = 21600;   // 6 hours (max allowed); warmCache keeps it fresh
+
+/** Kept for compatibility: returns the same data the page already has. */
 function getArtists(code) {
   if (REQUIRE_CLIENT_CODE && !findClient_(code)) return [];
-  const cache = CacheService.getScriptCache();
-  const hit = cache.get('artists_v1');
-  if (hit) { log_(code, 'open', ''); return JSON.parse(hit); }
+  return artists_();
+}
 
+/** Called by the page after it has drawn, so logging never slows the first view. */
+function logOpen(code) { log_(code, 'open', ''); }
+
+/** Cached artist list. Big JSON is split into 90 KB pieces (cache limit is 100 KB per key). */
+function artists_() {
+  const cache = CacheService.getScriptCache();
+  const meta = cache.get(CACHE_KEY + '_n');
+  if (meta) {
+    const keys = [];
+    for (let i = 0; i < +meta; i++) keys.push(CACHE_KEY + '_' + i);
+    const parts = cache.getAll(keys);
+    if (Object.keys(parts).length === keys.length) {
+      try { return JSON.parse(keys.map(function (k) { return parts[k]; }).join('')); } catch (err) {}
+    }
+  }
+  return rebuildArtists_();
+}
+
+function rebuildArtists_() {
+  const out = buildArtists_();
+  const json = JSON.stringify(out);
+  const cache = CacheService.getScriptCache();
+  const put = {};
+  let n = 0;
+  for (let i = 0; i < json.length; i += 90000) put[CACHE_KEY + '_' + (n++)] = json.slice(i, i + 90000);
+  put[CACHE_KEY + '_n'] = String(n);
+  try { cache.putAll(put, CACHE_SECS); } catch (err) {}
+  return out;
+}
+
+function buildArtists_() {
   const ss = SpreadsheetApp.openById(ARTIST_SHEET_ID);
   const out = [];
   Object.keys(TABS).forEach(function (tab) {
@@ -77,7 +122,8 @@ function getArtists(code) {
       const band = get_(row, h, 'company/band name').trim();
       if (!name && !band) continue;
       const photo = get_(row, h, 'photo id').trim();
-      if (!photo) continue;
+      const bio = get_(row, h, 'bio').trim();
+      if (!photo || !bio) continue;                  // no photo or no bio = not shown to clients
       const fee = feeRange_(get_(row, h, 'cost range'));
       out.push({
         id: tab.replace(/\W/g, '') + '-' + (r + 1),
@@ -86,7 +132,7 @@ function getArtists(code) {
         sub: (tab === 'Singer & Band' && band && name) ? band : '',
         city: get_(row, h, 'city /location').trim(),
         lang: get_(row, h, 'language').replace(/\s*\\\s*/g, ', ').trim(),
-        bio: get_(row, h, 'bio').trim(),
+        bio: bio,
         photo: photo,
         videos: parseVideos_(get_(row, h, 'video links')),
         lo: fee ? fee.lo : null,
@@ -94,8 +140,6 @@ function getArtists(code) {
       });
     }
   });
-  try { cache.put('artists_v1', JSON.stringify(out), 600); } catch (err) {} // 10 min cache
-  log_(code, 'open', '');
   return out;
 }
 
@@ -106,16 +150,46 @@ function getThumbs(ids) {
   const hits = cache.getAll(ids.map(function (id) { return 'th_' + id; }));
   ids.forEach(function (id) {
     if (hits['th_' + id]) { res[id] = hits['th_' + id]; return; }
-    try {
-      const f = DriveApp.getFileById(id);
-      let b = f.getThumbnail();
-      if (!b) b = f.getBlob();
-      const uri = 'data:' + (b.getContentType() || 'image/png') + ';base64,' + Utilities.base64Encode(b.getBytes());
-      res[id] = uri;
-      if (uri.length < 95000) cache.put('th_' + id, uri, 21600);
-    } catch (err) { res[id] = ''; }
+    res[id] = thumb_(id, cache);
   });
   return res;
+}
+
+function thumb_(id, cache) {
+  try {
+    const f = DriveApp.getFileById(id);
+    let b = f.getThumbnail();
+    if (!b) b = f.getBlob();
+    const uri = 'data:' + (b.getContentType() || 'image/png') + ';base64,' + Utilities.base64Encode(b.getBytes());
+    if (uri.length < 95000) cache.put('th_' + id, uri, CACHE_SECS);
+    return uri;
+  } catch (err) { return ''; }
+}
+
+/**
+ * Keeps the portal fast: rebuilds the artist list and pre-loads every thumbnail.
+ * Runs on a timer (see installTrigger). Safe to run by hand any time.
+ */
+function warmCache() {
+  const start = Date.now();
+  const list = rebuildArtists_();
+  const cache = CacheService.getScriptCache();
+  const ids = list.map(function (a) { return a.photo; });
+  for (let i = 0; i < ids.length; i += 50) {
+    if (Date.now() - start > 4.5 * 60 * 1000) break;      // stay under the 6-min limit
+    const part = ids.slice(i, i + 50);
+    const have = cache.getAll(part.map(function (id) { return 'th_' + id; }));
+    part.forEach(function (id) { if (!have['th_' + id]) thumb_(id, cache); });
+  }
+}
+
+/** Run ONCE from the editor: refreshes the cache every 30 minutes automatically. */
+function installTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'warmCache') ScriptApp.deleteTrigger(tr);
+  });
+  ScriptApp.newTrigger('warmCache').timeBased().everyMinutes(30).create();
+  warmCache();
 }
 
 /** Full-size photo for the profile view. */
@@ -146,19 +220,56 @@ function submitEnquiry(p) {
     p.type || '', p.start || '', p.end || '', p.days || '', p.city || '', artists, p.notes || '', 'New']);
   log_(p.code, 'enquiry', artists);
 
-  if (ENQUIRY_EMAIL) {
-    const lines = [
-      'New enquiry from the Artist Portal', '',
-      'Name: ' + p.name, 'Company: ' + p.company, 'Email: ' + p.email, 'Phone: ' + (p.phone || '-'),
-      'Client code: ' + (p.code || '-') + (client ? ' (' + client.name + ')' : ''), '',
-      'Event: ' + (p.type || '-'),
-      'Dates: ' + (p.start || '-') + (p.end ? ' to ' + p.end + ' (' + p.days + ' days)' : ''),
-      'City: ' + (p.city || '-'), '',
-      'Artists: ' + artists, '', 'Notes: ' + (p.notes || '-')
-    ];
-    MailApp.sendEmail({ to: ENQUIRY_EMAIL, subject: 'Portal enquiry: ' + p.company + ' - ' + artists, body: lines.join('\n'), replyTo: p.email });
-  }
+  try { mailEnquiry_(p, client, artists); }
+  catch (err) { log_(p.code, 'email failed', String(err)); }   // enquiry is already saved; never lose it
   return true;
+}
+
+/** Recipients = Settings tab row "Enquiry emails" (comma separated) + ENQUIRY_EMAIL constant. */
+function enquiryRecipients_() {
+  const list = [];
+  if (ENQUIRY_EMAIL) list.push(ENQUIRY_EMAIL);
+  const sh = portal_().getSheetByName('Settings');
+  if (sh) {
+    sh.getDataRange().getValues().forEach(function (r) {
+      if (String(r[0]).trim().toLowerCase() === 'enquiry emails') list.push(String(r[1]));
+    });
+  }
+  const seen = {};
+  return list.join(',').split(/[,;\s]+/).map(function (e) { return e.trim(); })
+    .filter(function (e) { const k = e.toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || seen[k]) return false; seen[k] = 1; return true; });
+}
+
+function mailEnquiry_(p, client, artists) {
+  const to = enquiryRecipients_();
+  if (!to.length) return;
+  const esc = function (s) { return String(s == null || s === '' ? '-' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  const dates = (p.start || '-') + (p.end ? ' to ' + p.end + ' (' + p.days + ' days)' : '');
+  const rows = [
+    ['Artists', artists], ['Name', p.name], ['Company', p.company], ['Email', p.email], ['Phone', p.phone],
+    ['Client', (p.code || '-') + (client ? ' (' + client.name + ')' : '')],
+    ['Event type', p.type], ['Dates', dates], ['City', p.city], ['Notes', p.notes]
+  ];
+  const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' +
+    '<h3 style="margin:0 0 10px">New enquiry from the Artist Portal</h3>' +
+    '<table cellpadding="6" style="border-collapse:collapse">' +
+    rows.map(function (r) {
+      return '<tr><td style="border:1px solid #ddd;background:#f6f6f6;font-weight:bold;white-space:nowrap">' + r[0] +
+        '</td><td style="border:1px solid #ddd">' + esc(r[1]) + '</td></tr>';
+    }).join('') + '</table>' +
+    '<p style="color:#777;font-size:12px">All enquiries: Portal Enquiries tab in the CRES Client Portal sheet.</p></div>';
+  const text = rows.map(function (r) { return r[0] + ': ' + (r[1] || '-'); }).join('\n');
+  const opts = { to: to.join(','), subject: 'New portal enquiry: ' + (p.company || p.name) + ' - ' + artists, body: text, htmlBody: html, name: 'CRES Artist Portal' };
+  if (p.email) opts.replyTo = p.email;
+  MailApp.sendEmail(opts);
+}
+
+/** Run once from the editor after adding emails: sends a test mail + grants the email permission. */
+function testEnquiryEmail() {
+  const to = enquiryRecipients_();
+  if (!to.length) throw new Error('Settings tab mein "Enquiry emails" row khaali hai.');
+  mailEnquiry_({ name: 'Test User', company: 'TEST - ignore', email: '', phone: '-', type: 'Corporate', start: '2026-12-20', end: '', city: 'Mumbai', notes: 'Test email from the portal setup.' }, null, 'Test Artist');
+  Logger.log('Test email sent to: ' + to.join(', '));
 }
 
 /* ---------------- Helpers ---------------- */
@@ -191,7 +302,8 @@ function setUrlCell_(ss) {
   let sh = ss.getSheetByName('Settings');
   if (!sh) { sh = ss.insertSheet('Settings'); sh.getRange('A1:B1').setValues([['Setting', 'Value']]).setFontWeight('bold'); }
   sh.getRange('A2').setValue('Portal URL');
-  sh.getRange('B2').setValue(PORTAL_URL);
+  if (String(sh.getRange('B2').getValue()).trim() === '') sh.getRange('B2').setValue(PORTAL_URL);   // keep a custom link (e.g. GitHub Pages)
+  if (String(sh.getRange('A3').getValue()).trim() === '') sh.getRange('A3').setValue('Enquiry emails');
 }
 
 function headerMap_(hdr) {
@@ -263,5 +375,5 @@ function log_(code, action, detail) {
   } catch (err) {}
 }
 
-/** Run once from the editor if you change the sheet and want the portal to refresh now. */
-function clearCache() { CacheService.getScriptCache().remove('artists_v1'); }
+/** Run from the editor after changing the sheet, to show the changes right away. */
+function refreshNow() { rebuildArtists_(); }

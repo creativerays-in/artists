@@ -1,0 +1,150 @@
+/* CRES Artist Portal - page logic.
+   Plain JavaScript only. Code.gs sends it to the browser encoded,
+   so Google's HTML cleaner cannot alter it. */
+{
+const BOOT=window.__BOOT__||{code:"",name:"",blocked:false,data:[]};
+const CODE=BOOT.code||"";
+let A=[];
+const SUM={
+ 'All':['All categories','Handpicked artists for your next event','Browse emcees, singers, comedians and live acts. Open a profile, watch performances, enquire about one artist or build a shortlist and send it in one go. Our team confirms availability and the final quote.',['One point of contact for every booking','Watch performances right here','Final quote confirmed by our team']],
+ 'Emcees':['Emcees & Hosts','The voice that holds your event together','From awards nights and conferences to product launches and family days, a good host keeps the energy up and the run of show on time. Our emcees script to your brief and handle live audiences of every size.',['Award nights, conferences, launches','Corporate and social events','Scripted to your agenda']],
+ 'Singers & Bands':['Singers & Bands','Live music, from playback stars to party bands','Bollywood playback singers, pop acts and live bands for gala dinners, celebrations and brand events. Choose a headline performer or a band that keeps the floor full all night.',['Headline concerts and gala nights','Live bands for parties and celebrations','Solo singers and full bands']],
+ 'Stand-up':['Stand-up Comedy','Comedians who read the room','Corporate-friendly stand-up for offsites, annual days and client evenings. Pick a known name for a headline set, or a host-comic who can run the evening between segments.',['Sets for corporate audiences','Headline names and host-comics','Hindi and English acts']],
+ 'Dance Acts':['Dance Acts','Choreographed performances that open the show','Dance crews and troupes for openings, theme nights and stage finales, with custom choreography on request.',['Opening acts and finales','Custom choreography for brand themes','Solo, duo and large-crew formats']],
+ 'Speakers':['Speakers','Voices that inspire your teams','Motivational and keynote speakers for leadership summits, sales meets and conferences.',['Keynotes and fireside chats','Leadership and sales meets','Talks tailored to your theme']],
+ 'Speciality Acts':['Speciality Acts','Something your guests have not seen before','Magicians, mentalists and other speciality performers for walk-arounds and stage slots.',['Stage and walk-around formats','Family and corporate audiences','Custom acts on request']]
+};
+const ORDER=['Emcees','Singers & Bands','Stand-up','Dance Acts','Speakers','Speciality Acts'];
+const heart='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
+const play='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>v>=100000?'₹'+(+(v/100000).toFixed(1))+'L':'₹'+Math.round(v/1000)+'k';
+const fee=a=>a.lo!=null?money(a.lo)+' – '+money(a.hi):'Fee on request';
+const byId=id=>A.find(a=>a.id===id);
+const TH={};
+let CATS=['All'],cat='All',picked=new Set(),eqList=[];
+const save=()=>{try{localStorage.setItem('cres_sl',JSON.stringify([...picked]))}catch(e){}};
+const grid=document.getElementById('grid'),q=document.getElementById('q'),tabs=document.getElementById('tabs'),hero=document.getElementById('hero');
+const meta=a=>[a.sub,a.city,a.lang].filter(Boolean).join(' · ');
+const run=(fn,...args)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](...args));
+
+function drawHero(){const s=SUM[cat]||SUM.All;const put=()=>{document.getElementById('hEy').textContent=s[0]+(cat==='All'?'':' · '+A.filter(a=>a.cat===cat).length+' artists');document.getElementById('hT').textContent=s[1];document.getElementById('hP').textContent=s[2];document.getElementById('hL').innerHTML=s[3].map(x=>`<li>${esc(x)}</li>`).join('');hero.classList.remove('fade')};hero.classList.add('fade');setTimeout(put,180)}
+function drawTabs(){tabs.innerHTML=CATS.map(c=>`<button class="tab" data-c="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}${c==='All'?'':' · '+A.filter(a=>a.cat===c).length}</button>`).join('')}
+tabs.addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;cat=b.dataset.c;drawTabs();drawHero();render()});
+
+// Photos load straight from Google Drive's image servers (fast, cached by the browser).
+// Needs the "Artist Photos" folder shared as "Anyone with the link can view".
+// If a photo cannot load that way, it falls back to loading through Apps Script.
+const pic=(id,w)=>'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w'+w;
+function card(a){const on=picked.has(a.id),src=TH[a.photo]||pic(a.photo,480);
+  return `<article class="card"><div class="ph" data-p="${a.id}"><span class="ini">${esc(a.name.charAt(0))}</span><img data-ph="${esc(a.photo)}" src="${src}" alt="${esc(a.name)}" loading="lazy" decoding="async"><span class="tag">${esc(a.cat)}</span>
+  <button class="fav" data-id="${a.id}" aria-pressed="${on}" aria-label="${on?'Remove from':'Add to'} shortlist" title="Shortlist">${heart}</button></div>
+  <div class="body"><h3>${esc(a.name)}</h3>${meta(a)?`<div class="meta">${esc(meta(a))}</div>`:''}${a.bio?`<p class="bio">${esc(a.bio)}</p>`:''}
+  ${a.videos.length?`<div class="vc">${play}${a.videos.length} performance video${a.videos.length>1?'s':''}</div>`:''}
+  <div class="fee"><small>Indicative fee</small><strong>${fee(a)}</strong></div>
+  <div class="row2"><button class="vp" data-p="${a.id}">View profile</button><button class="eq" data-e="${a.id}">Enquire now</button></div></div></article>`}
+let list=[],shown=0;const PAGE=24;
+function render(){
+  const t=q.value.trim().toLowerCase();
+  list=A.filter(a=>(cat==='All'||a.cat===cat)&&(!t||(a.name+' '+a.sub+' '+a.bio+' '+a.cat+' '+a.city).toLowerCase().includes(t)));
+  document.getElementById('count').textContent=list.length+' of '+A.length+' artists';
+  shown=0;grid.innerHTML='';more();bar();
+}
+function more(){
+  if(!list.length){grid.innerHTML='<p class="empty">No artist matches that search.</p>';return}
+  const next=list.slice(shown,shown+PAGE);shown+=next.length;
+  document.getElementById('moreBtn')?.remove();
+  grid.insertAdjacentHTML('beforeend',next.map(card).join('')+(shown<list.length?`<button class="vp" id="moreBtn" style="grid-column:1/-1;min-height:48px;border-radius:12px;cursor:pointer">Show more artists (${list.length-shown} more)</button>`:''));
+}
+// Hide the letter placeholder once a photo is in; fall back to Apps Script if Drive refuses.
+document.addEventListener('load',e=>{const im=e.target;if(im.tagName==='IMG'&&im.dataset.ph){const s=im.previousElementSibling;if(s&&s.classList.contains('ini'))s.remove()}},true);
+document.addEventListener('error',e=>{const im=e.target;if(im.tagName!=='IMG')return;
+  if(im.dataset.ph&&!im.dataset.fb){im.dataset.fb='1';loadThumbs([im.dataset.ph])}
+  else if(im.id==='pimg'&&!im.dataset.fb){im.dataset.fb='1';const id=pbody.dataset.id;run('getPhoto',byId(id).photo).then(u=>{if(u&&pbody.dataset.id===id)im.src=u}).catch(()=>{})}},true);
+function loadThumbs(ids){
+  const need=ids.filter(id=>!(id in TH));
+  for(let i=0;i<need.length;i+=12){
+    const part=need.slice(i,i+12);part.forEach(id=>TH[id]='');
+    run('getThumbs',part).then(m=>{Object.entries(m).forEach(([id,u])=>{TH[id]=u;document.querySelectorAll(`img[data-ph="${CSS.escape(id)}"]`).forEach(img=>{if(u){img.src=u;img.previousElementSibling?.classList.contains('ini')&&img.previousElementSibling.remove()}})})}).catch(()=>{});
+  }
+}
+function bar(){
+  const n=picked.size,el=document.getElementById('sl');
+  el.classList.toggle('on',n>0);
+  document.getElementById('slText').textContent=n+' shortlisted · '+[...picked].map(id=>byId(id)?.name).filter(Boolean).join(', ');
+}
+function toggle(id){picked.has(id)?picked.delete(id):picked.add(id);save();
+  document.querySelectorAll(`.fav[data-id="${id}"]`).forEach(b=>b.setAttribute('aria-pressed',String(picked.has(id))));bar()}
+
+const pov=document.getElementById('pov'),pbody=document.getElementById('pbody');
+function embed(v){return v.type==='yt'?`https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1`:`https://drive.google.com/file/d/${v.id}/preview`}
+function playVid(a,i){const v=a.videos[i],p=document.getElementById('player');if(!p)return;
+  p.className='player'+(v.short?' short':'');p.innerHTML=`<iframe src="${embed(v)}" title="${esc(a.name)} performance ${i+1}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>`;
+  document.querySelectorAll('.vbtn').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))}
+function profile(id){const a=byId(id),on=picked.has(id);
+  pbody.innerHTML=`<div class="pf"><img id="pimg" src="${pic(a.photo,1000)}" alt="${esc(a.name)}"><div><span class="chip">${esc(a.cat)}</span><h2>${esc(a.name)}</h2>${meta(a)?`<div class="meta" style="margin-top:6px">${esc(meta(a))}</div>`:''}
+  ${a.bio?`<p class="bio2">${esc(a.bio)}</p>`:'<p class="bio2"></p>'}<div class="fee"><small>Indicative fee</small><strong>${fee(a)}</strong></div>
+  <div class="act"><button class="ghost" data-x>Close</button><button class="ghost" data-t="${a.id}">${on?'✓ In shortlist':'Add to shortlist'}</button><button class="pri" data-e="${a.id}">Enquire now</button></div></div>
+  ${a.videos.length?`<div class="vids"><div id="player" class="player"></div>${a.videos.length>1?`<div class="vlist">${a.videos.map((v,i)=>`<button class="vbtn" data-v="${i}" aria-pressed="${i===0}">${play.replace('<svg','<svg width="14" height="14"')} Video ${i+1}</button>`).join('')}</div>`:''}</div>`:''}</div>`;
+  pov.classList.add('on');pov.scrollTop=0;
+  if(a.videos.length)playVid(a,0);
+  pbody.dataset.id=id;
+  run('logView',CODE,a.name).catch(()=>{});
+}
+pbody.addEventListener('click',e=>{
+  if(e.target.closest('[data-x]'))close();
+  const t=e.target.closest('[data-t]');if(t){toggle(t.dataset.t);t.textContent=picked.has(t.dataset.t)?'✓ In shortlist':'Add to shortlist'}
+  const v=e.target.closest('[data-v]');if(v)playVid(byId(pbody.dataset.id),+v.dataset.v);
+  const q2=e.target.closest('[data-e]');if(q2){close();enquire([q2.dataset.e])}
+});
+grid.addEventListener('click',e=>{
+  if(e.target.closest('#moreBtn')){more();return}
+  const f=e.target.closest('.fav');if(f){e.stopPropagation();toggle(f.dataset.id);return}
+  const p=e.target.closest('[data-p]');if(p){profile(p.dataset.p);return}
+  const x=e.target.closest('[data-e]');if(x)enquire([x.dataset.e]);
+});
+q.addEventListener('input',render);
+
+const ov=document.getElementById('ov'),form=document.getElementById('form'),ok=document.getElementById('ok');
+function enquire(ids){eqList=ids.filter(byId);if(!eqList.length)return;
+  document.getElementById('eqT').textContent=eqList.length>1?'Send your shortlist':'Enquire about '+byId(eqList[0]).name;
+  document.getElementById('chips').innerHTML=eqList.map(id=>`<span class="chip">${esc(byId(id).name)}</span>`).join('');
+  form.hidden=false;ok.hidden=true;ov.classList.add('on');form.querySelector('input').focus()}
+function close(){ov.classList.remove('on');pov.classList.remove('on');const p=document.getElementById('player');if(p)p.innerHTML=''}
+document.getElementById('send').addEventListener('click',()=>enquire([...picked]));
+document.getElementById('close').addEventListener('click',close);
+document.getElementById('done').addEventListener('click',close);
+[ov,pov].forEach(o=>o.addEventListener('click',e=>{if(e.target===o)close()}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+
+let multi=false;const d1=document.getElementById('d1'),d2=document.getElementById('d2'),daysEl=document.getElementById('days');
+function nDays(){return d1.value&&d2.value?Math.round((new Date(d2.value+'T00:00')-new Date(d1.value+'T00:00'))/864e5)+1:0}
+function setMode(m){multi=m;form.querySelectorAll('.seg').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.m==='2')===m)));
+  document.getElementById('dE').hidden=!m;document.getElementById('dS').firstChild.textContent=m?'Start date':'Event date';d2.required=m;upd()}
+function upd(){if(d1.value)d2.min=d1.value;
+  if(!multi||!d1.value||!d2.value){daysEl.hidden=true;d2.setCustomValidity('');return}
+  const n=nDays();d2.setCustomValidity(n<1?'End date must be on or after the start date':'');daysEl.hidden=n<1;daysEl.textContent=n+'-day event'}
+form.querySelector('.dur').addEventListener('click',e=>{const b=e.target.closest('.seg');if(b)setMode(b.dataset.m==='2')});
+d1.addEventListener('change',upd);d2.addEventListener('change',upd);
+form.addEventListener('submit',e=>{e.preventDefault();
+  const fd=new FormData(form),btn=form.querySelector('.pri');btn.disabled=true;btn.textContent='Sending…';
+  const p={code:CODE,name:fd.get('n'),company:fd.get('c'),email:fd.get('e'),phone:fd.get('p'),start:fd.get('d'),end:multi?fd.get('d2'):'',days:multi?nDays():1,city:fd.get('ct'),type:fd.get('ty'),notes:fd.get('m'),artists:eqList.map(id=>byId(id).name)};
+  run('submitEnquiry',p).then(()=>{form.hidden=true;ok.hidden=false;form.reset();setMode(false);
+    if(eqList.length>1||eqList.every(id=>picked.has(id))){eqList.forEach(id=>picked.delete(id));save();document.querySelectorAll('.fav').forEach(b=>b.setAttribute('aria-pressed',String(picked.has(b.dataset.id))));bar()}})
+  .catch(()=>{alertBox('Could not send right now. Please try again in a moment.')})
+  .finally(()=>{btn.disabled=false;btn.textContent='Send to CRES'});
+});
+function alertBox(msg){let el=document.getElementById('err');if(!el){el=document.createElement('p');el.id='err';el.style.cssText='color:#f3a19a;font-size:14px;margin:10px 0 0';form.appendChild(el)}el.textContent=msg}
+
+if(BOOT.name){document.getElementById('forName').textContent=BOOT.name;document.getElementById('forTxt').hidden=false}
+if(BOOT.blocked){document.querySelector('main').innerHTML='<section class="intro"><div class="hero"><h1>This link is not active</h1><p>Please contact the Creative Rays team for a fresh link to the artist portal.</p></div></section>';document.getElementById('sl').remove();throw 0}
+drawHero();
+(function init(data){
+  A=data||[];
+  try{picked=new Set(JSON.parse(localStorage.getItem('cres_sl')||'[]').filter(byId))}catch(e){}
+  CATS=['All',...ORDER.filter(c=>A.some(a=>a.cat===c))];
+  drawTabs();render();
+  if(!A.length)grid.innerHTML='<p class="empty">No artists to show right now. Please check back soon.</p>';
+  setTimeout(()=>run('logOpen',CODE).catch(()=>{}),1500);
+})(BOOT.data);
+}
