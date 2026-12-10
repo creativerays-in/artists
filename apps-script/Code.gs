@@ -42,7 +42,10 @@ const CLIENT_TAB = 'Clients';
 /* ---------------- Web app entry ---------------- */
 
 function doGet(e) {
-  const code = (e && e.parameter && e.parameter.c) ? String(e.parameter.c).trim() : '';
+  // 'c' is a reserved Apps Script URL parameter (Google shows a Drive error), so the web app uses ?client=.
+  // The GitHub page keeps the short ?c= link and passes it on as ?client=.
+  const p = (e && e.parameter) || {};
+  const code = String(p.client || p.code || '').trim();
   const client = code ? findClient_(code) : null;
   const blocked = REQUIRE_CLIENT_CODE && !client;
   const boot = {

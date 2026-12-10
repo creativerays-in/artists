@@ -9,7 +9,7 @@ Client-facing artist portal for Creative Rays (CRES). Clients browse artists by 
 | `apps-script/Code.gs` | Backend: reads the base artist sheet, returns only client-safe fields, serves photos, saves enquiries |
 | `apps-script/Index.html` | The portal page: layout and styles (subtle dark theme) |
 | `apps-script/App.html` | The portal page logic (plain JavaScript). Sent to the browser encoded so Google's HTML cleaner cannot alter it |
-| `index.html` | GitHub Pages wrapper that opens the web app full-screen and passes `?c=CODE` through |
+| `index.html` | GitHub Pages wrapper that opens the web app full-screen and passes `?c=CODE` to the web app as `?client=CODE` (`c` is reserved by Apps Script) |
 
 ## Base sheet columns the portal reads
 
