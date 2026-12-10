@@ -11,11 +11,21 @@ const SUM={
  'Singers & Bands':['Singers & Bands','Live music, from playback stars to party bands','Bollywood playback singers, pop acts and live bands for gala dinners, celebrations and brand events. Choose a headline performer or a band that keeps the floor full all night.',['Headline concerts and gala nights','Live bands for parties and celebrations','Solo singers and full bands']],
  'Stand-up':['Stand-up Comedy','Comedians who read the room','Corporate-friendly stand-up for offsites, annual days and client evenings. Pick a known name for a headline set, or a host-comic who can run the evening between segments.',['Sets for corporate audiences','Headline names and host-comics','Hindi and English acts']],
  'Dance Acts':['Dance Acts','Choreographed performances that open the show','Dance crews and troupes for openings, theme nights and stage finales, with custom choreography on request.',['Opening acts and finales','Custom choreography for brand themes','Solo, duo and large-crew formats']],
- 'Speakers':['Speakers','Voices that inspire your teams','Motivational and keynote speakers for leadership summits, sales meets and conferences.',['Keynotes and fireside chats','Leadership and sales meets','Talks tailored to your theme']],
+ 'Motivational Speakers':['Motivational Speakers','Voices that inspire your teams','Keynote and motivational speakers – authors, achievers and business leaders – for leadership summits, sales meets, offsites and conferences.',['Keynotes and fireside chats','Leadership summits and sales meets','Talks tailored to your theme']],
+ 'Recommended':['CRES Recommends','Our team\'s top picks for corporate events','A shortlist of artists our team recommends for corporate audiences – proven on stage, easy to work with and popular with guests. Open a profile to watch them perform.',['Handpicked by the CRES team','Proven with corporate audiences','Across hosts, music, comedy and more']],
  'Speciality Acts':['Speciality Acts','Something your guests have not seen before','Magicians, mentalists and other speciality performers for walk-arounds and stage slots.',['Stage and walk-around formats','Family and corporate audiences','Custom acts on request']]
 };
-const ORDER=['Emcees','Singers & Bands','Stand-up','Dance Acts','Speakers','Speciality Acts'];
+const ORDER=['Emcees','Singers & Bands','Stand-up','Dance Acts','Motivational Speakers','Speciality Acts'];
+const REC='Recommended';
+const inCat=(a,c)=>c==='All'||(c===REC?a.rec:a.cat===c);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const updTxt=d=>{const m=/^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(d||'');return m?(m[3]?(+m[3])+' ':'')+MON[+m[2]-1]+' '+m[1]:''};
+const star='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+const pills=a=>[a.exp,a.events].filter(Boolean).map(x=>`<span class="pill">${esc(x)}</span>`).join('');
 const heart='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
+const trophy='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+const achList=a=>String(a.ach||'').split(';').map(x=>x.trim()).filter(Boolean);
+const inits=n=>String(n).replace(/^(dr|prof|mr|ms|mrs)\.?\s+/i,'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w.charAt(0)).join('').toUpperCase();
 const play='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>v>=100000?'₹'+(+(v/100000).toFixed(1))+'L':'₹'+Math.round(v/1000)+'k';
@@ -28,25 +38,26 @@ const grid=document.getElementById('grid'),q=document.getElementById('q'),tabs=d
 const meta=a=>[a.sub,a.city,a.lang].filter(Boolean).join(' · ');
 const run=(fn,...args)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](...args));
 
-function drawHero(){const s=SUM[cat]||SUM.All;const put=()=>{document.getElementById('hEy').textContent=s[0]+(cat==='All'?'':' · '+A.filter(a=>a.cat===cat).length+' artists');document.getElementById('hT').textContent=s[1];document.getElementById('hP').textContent=s[2];document.getElementById('hL').innerHTML=s[3].map(x=>`<li>${esc(x)}</li>`).join('');hero.classList.remove('fade')};hero.classList.add('fade');setTimeout(put,180)}
-function drawTabs(){tabs.innerHTML=CATS.map(c=>`<button class="tab" data-c="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}${c==='All'?'':' · '+A.filter(a=>a.cat===c).length}</button>`).join('')}
+function drawHero(){const s=SUM[cat]||SUM.All;const put=()=>{document.getElementById('hEy').textContent=s[0]+(cat==='All'?'':' · '+A.filter(a=>inCat(a,cat)).length+' artists');document.getElementById('hT').textContent=s[1];document.getElementById('hP').textContent=s[2];document.getElementById('hL').innerHTML=s[3].map(x=>`<li>${esc(x)}</li>`).join('');hero.classList.remove('fade')};hero.classList.add('fade');setTimeout(put,180)}
+function drawTabs(){tabs.innerHTML=CATS.map(c=>`<button class="tab${c===REC?' rtab':''}" data-c="${esc(c)}" aria-pressed="${c===cat}">${c===REC?star.replace('<svg','<svg width="13" height="13"')+' ':''}${esc(c)}${c==='All'?'':' · '+A.filter(a=>inCat(a,c)).length}</button>`).join('')}
 tabs.addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;cat=b.dataset.c;drawTabs();drawHero();render()});
 
 // Photos load straight from Google Drive's image servers (fast, cached by the browser).
 // Needs the "Artist Photos" folder shared as "Anyone with the link can view".
 // If a photo cannot load that way, it falls back to loading through Apps Script.
 const pic=(id,w)=>'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w'+w;
-function card(a){const on=picked.has(a.id),src=TH[a.photo]||pic(a.photo,480);
-  return `<article class="card"><div class="ph" data-p="${a.id}"><span class="ini">${esc(a.name.charAt(0))}</span><img data-ph="${esc(a.photo)}" src="${src}" alt="${esc(a.name)}" loading="lazy" decoding="async"><span class="tag">${esc(a.cat)}</span>
+function card(a){const on=picked.has(a.id),src=a.photo?(TH[a.photo]||pic(a.photo,480)):'';
+  return `<article class="card"><div class="ph${a.photo?'':' np'}" data-p="${a.id}"><span class="ini">${esc(inits(a.name))}</span>${a.photo?`<img data-ph="${esc(a.photo)}" src="${src}" alt="${esc(a.name)}" loading="lazy" decoding="async">`:''}<span class="tag">${esc(a.cat)}</span>${a.rec?`<span class="rec">${star} CRES pick</span>`:''}
   <button class="fav" data-id="${a.id}" aria-pressed="${on}" aria-label="${on?'Remove from':'Add to'} shortlist" title="Shortlist">${heart}</button></div>
-  <div class="body"><h3>${esc(a.name)}</h3>${meta(a)?`<div class="meta">${esc(meta(a))}</div>`:''}${a.bio?`<p class="bio">${esc(a.bio)}</p>`:''}
+  <div class="body"><h3>${esc(a.name)}</h3>${meta(a)?`<div class="meta">${esc(meta(a))}</div>`:''}${pills(a)?`<div class="pills">${pills(a)}</div>`:''}${achList(a).length?`<div class="ach">${trophy}<span>${esc(achList(a)[0])}</span></div>`:''}${a.bio?`<p class="bio">${esc(a.bio)}</p>`:''}
   ${a.videos.length?`<div class="vc">${play}${a.videos.length} performance video${a.videos.length>1?'s':''}</div>`:''}
   <div class="fee"><small>Indicative fee</small><strong>${fee(a)}</strong></div>
   <div class="row2"><button class="vp" data-p="${a.id}">View profile</button><button class="eq" data-e="${a.id}">Enquire now</button></div></div></article>`}
 let list=[],shown=0;const PAGE=24;
 function render(){
   const t=q.value.trim().toLowerCase();
-  list=A.filter(a=>(cat==='All'||a.cat===cat)&&(!t||(a.name+' '+a.sub+' '+a.bio+' '+a.cat+' '+a.city).toLowerCase().includes(t)));
+  list=A.filter(a=>inCat(a,cat)&&(!t||(a.name+' '+a.sub+' '+a.bio+' '+a.cat+' '+a.city+' '+(a.ach||'')).toLowerCase().includes(t)));
+  if(cat!==REC)list.sort((x,y)=>(y.rec?1:0)-(x.rec?1:0));
   document.getElementById('count').textContent=list.length+' of '+A.length+' artists';
   shown=0;grid.innerHTML='';more();bar();
 }
@@ -82,8 +93,11 @@ function playVid(a,i){const v=a.videos[i],p=document.getElementById('player');if
   p.className='player'+(v.short?' short':'');p.innerHTML=`<iframe src="${embed(v)}" title="${esc(a.name)} performance ${i+1}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>`;
   document.querySelectorAll('.vbtn').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))}
 function profile(id){const a=byId(id),on=picked.has(id);
-  pbody.innerHTML=`<div class="pf"><img id="pimg" src="${pic(a.photo,1000)}" alt="${esc(a.name)}"><div><span class="chip">${esc(a.cat)}</span><h2>${esc(a.name)}</h2>${meta(a)?`<div class="meta" style="margin-top:6px">${esc(meta(a))}</div>`:''}
+  pbody.innerHTML=`<div class="pf">${a.photo?`<img id="pimg" src="${pic(a.photo,1000)}" alt="${esc(a.name)}">`:`<div class="pini" aria-hidden="true">${esc(inits(a.name))}</div>`}<div><span class="chip">${esc(a.cat)}</span>${a.rec?` <span class="chip recc">${star.replace('<svg','<svg width="12" height="12"')} CRES pick</span>`:''}<h2>${esc(a.name)}</h2>${meta(a)?`<div class="meta" style="margin-top:6px">${esc(meta(a))}</div>`:''}
+  ${(a.exp||a.events)?`<div class="facts">${a.exp?`<div><small>Experience</small><b>${esc(a.exp)}</b></div>`:''}${a.events?`<div><small>Events / shows</small><b>${esc(a.events)}</b></div>`:''}</div>`:''}
+  ${achList(a).length?`<div class="achs"><small>${trophy} Highlights</small><ul>${achList(a).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
   ${a.bio?`<p class="bio2">${esc(a.bio)}</p>`:'<p class="bio2"></p>'}<div class="fee"><small>Indicative fee</small><strong>${fee(a)}</strong></div>
+  <div class="upd">${a.upd?'Profile updated on '+updTxt(a.upd):'Availability and details confirmed on enquiry'}</div>
   <div class="act"><button class="ghost" data-x>Close</button><button class="ghost" data-t="${a.id}">${on?'✓ In shortlist':'Add to shortlist'}</button><button class="pri" data-e="${a.id}">Enquire now</button></div></div>
   ${a.videos.length?`<div class="vids"><div id="player" class="player"></div>${a.videos.length>1?`<div class="vlist">${a.videos.map((v,i)=>`<button class="vbtn" data-v="${i}" aria-pressed="${i===0}">${play.replace('<svg','<svg width="14" height="14"')} Video ${i+1}</button>`).join('')}</div>`:''}</div>`:''}</div>`;
   pov.classList.add('on');pov.scrollTop=0;
@@ -142,7 +156,7 @@ drawHero();
 (function init(data){
   A=data||[];
   try{picked=new Set(JSON.parse(localStorage.getItem('cres_sl')||'[]').filter(byId))}catch(e){}
-  CATS=['All',...ORDER.filter(c=>A.some(a=>a.cat===c))];
+  CATS=['All',...(A.some(a=>a.rec)?[REC]:[]),...ORDER.filter(c=>A.some(a=>a.cat===c))];
   drawTabs();render();
   if(!A.length)grid.innerHTML='<p class="empty">No artists to show right now. Please check back soon.</p>';
   setTimeout(()=>run('logOpen',CODE).catch(()=>{}),1500);

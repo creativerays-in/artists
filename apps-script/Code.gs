@@ -31,7 +31,7 @@ const TABS = {
   'Singer & Band': 'Singers & Bands',
   'Standup': 'Stand-up',
   'Dance Acts': 'Dance Acts',
-  'Motivational Speakers': 'Speakers',
+  'Motivational Speakers': 'Motivational Speakers',
   'Other Acts': 'Speciality Acts'
 };
 
@@ -69,7 +69,7 @@ function doGet(e) {
 
 /* ---------------- Data for the portal ---------------- */
 
-const CACHE_KEY = 'artists_v2';
+const CACHE_KEY = 'artists_v4';
 const CACHE_SECS = 21600;   // 6 hours (max allowed); warmCache keeps it fresh
 
 /** Kept for compatibility: returns the same data the page already has. */
@@ -126,7 +126,8 @@ function buildArtists_() {
       if (!name && !band) continue;
       const photo = get_(row, h, 'photo id').trim();
       const bio = get_(row, h, 'bio').trim();
-      if (!photo || !bio) continue;                  // no photo or no bio = not shown to clients
+      if (!bio) continue;                            // no bio = not shown to clients
+      if (!photo && tab !== 'Motivational Speakers') continue;  // speakers may show without a photo (initials tile)
       const fee = feeRange_(get_(row, h, 'cost range'));
       out.push({
         id: tab.replace(/\W/g, '') + '-' + (r + 1),
@@ -139,7 +140,12 @@ function buildArtists_() {
         photo: photo,
         videos: parseVideos_(get_(row, h, 'video links')),
         lo: fee ? fee.lo : null,
-        hi: fee ? fee.hi : null
+        hi: fee ? fee.hi : null,
+        exp: get_(row, h, 'experience').trim(),           // e.g. "15+ years"
+        events: get_(row, h, 'approx events').trim(),     // e.g. "2000+ shows"
+        rec: String(get_(row, h, 'recommended')).toUpperCase() === 'TRUE',
+        ach: get_(row, h, 'achievements').trim(),          // short highlights, e.g. "Padma Shri; Filmfare Award"
+        upd: updatedOn_(get_(row, h, 'remark'))           // only the date is sent, never the remark
       });
     }
   });
@@ -177,7 +183,7 @@ function warmCache() {
   const start = Date.now();
   const list = rebuildArtists_();
   const cache = CacheService.getScriptCache();
-  const ids = list.map(function (a) { return a.photo; });
+  const ids = list.map(function (a) { return a.photo; }).filter(String);
   for (let i = 0; i < ids.length; i += 50) {
     if (Date.now() - start > 4.5 * 60 * 1000) break;      // stay under the 6-min limit
     const part = ids.slice(i, i + 50);
@@ -327,6 +333,22 @@ function displayName_(tab, name, band) {
 }
 
 /** "6L" -> {lo:7.2L, hi:8L};  "20k" -> {lo:24k, hi:30k}. First amount in the cell is the base. */
+/** Date from Remark like "updated on 07/12/2026", "Updated on 10/2026" or "updated on Jan 2025".
+ *  Returns "2026-12-07" / "2026-10" / "2025-01", or '' if there is none. Only the date leaves the sheet. */
+function updatedOn_(remark) {
+  const t = String(remark || '');
+  if (!/updated/i.test(t)) return '';
+  const pad = function (n) { return ('0' + n).slice(-2); };
+  const yr = function (y) { y = +y; return y < 100 ? y + 2000 : y; };
+  let m = t.match(/updated\D{0,8}(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/i);
+  if (m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) return yr(m[3]) + '-' + pad(m[2]) + '-' + pad(m[1]);
+  m = t.match(/updated\D{0,8}(\d{1,2})[\/.\-](\d{4})/i);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return m[2] + '-' + pad(m[1]);
+  m = t.match(/updated[^a-z0-9]{0,8}(?:on\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*,?\s*(\d{4})/i);
+  if (m) return m[2] + '-' + pad('janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[1].toLowerCase()) / 3 + 1);
+  return '';
+}
+
 function feeRange_(txt) {
   const m = String(txt || '').toLowerCase().match(/(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|lac|l|k)\b/);
   if (!m) return null;
